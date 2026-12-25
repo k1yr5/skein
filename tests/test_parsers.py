@@ -255,6 +255,176 @@ class JsTsParserTests(unittest.TestCase):
         self.assertIn(1, lines)
 
 
+class TypeScriptDeclarationCallTests(unittest.TestCase):
+    """Body-less TypeScript declarations must never produce phantom `calls` edges."""
+
+    @staticmethod
+    def _calls(graph, file_name):
+        by_id = nodes_by_id(graph)
+        rows = []
+        for edge in graph["edges"]:
+            if edge["kind"] != "calls" or edge["file"] != file_name:
+                continue
+            target = by_id[edge["dst"]]["qualified_name"] if edge.get("dst") else edge.get("target")
+            rows.append((by_id[edge["src"]]["qualified_name"], target, edge["line"], edge["resolution"]))
+        return sorted(rows, key=lambda row: (row[2], row[0], row[1] or ""))
+
+    def test_interface_method_signatures_are_not_calls(self):
+        graph = resolve_files(
+            {
+                "src/speaker.ts": (
+                    "export interface Speaker {\n"
+                    "  speak(name: string): string;\n"
+                    "  onClick: () => void;\n"
+                    "  nested: { ping(): void };\n"
+                    "}\n"
+                ),
+                "src/log.ts": (
+                    "export function speak(n: string): string {\n"
+                    "  return n;\n"
+                    "}\n"
+                    "export function ping(): void {}\n"
+                ),
+            }
+        )
+        self.assertEqual(self._calls(graph, "src/speaker.ts"), [])
+        nodes = nodes_by_qn(graph)
+        self.assertEqual(nodes["src/speaker.Speaker"]["kind"], "trait")
+        self.assertEqual((nodes["src/speaker.Speaker"]["line_start"], nodes["src/speaker.Speaker"]["line_end"]), (1, 5))
+        self.assertIn("src/log.speak", nodes)
+        self.assertIn("src/log.ping", nodes)
+
+    def test_type_literals_and_type_aliases_are_not_calls(self):
+        graph = resolve_files(
+            {
+                "src/types.ts": (
+                    "export type Handler = {\n"
+                    "  handle(v: string): void;\n"
+                    "  nested: { ping(): void };\n"
+                    "};\n\n"
+                    "export type Click = { onClick: () => void };\n"
+                    "export type Fn = (x: string) => { run(): void };\n"
+                ),
+                "src/impl.ts": (
+                    "export function handle(v: string): void {}\n"
+                    "export function ping(): void {}\n"
+                    "export function run(): void {}\n"
+                ),
+            }
+        )
+        self.assertEqual(self._calls(graph, "src/types.ts"), [])
+        self.assertIn("src/impl.handle", nodes_by_qn(graph))
+
+    def test_overload_signatures_only_implementation_body_counts(self):
+        graph = resolve_files(
+            {
+                "src/a.ts": (
+                    "export function pick(x: string): string;\n"
+                    "export function pick(x: number): number;\n"
+                    "export function pick(x: any): any {\n"
+                    "  return helper(x);\n"
+                    "}\n\n"
+                    "function helper(v: any) { return v; }\n\n"
+                    "pick(\"x\");\n"
+                ),
+            }
+        )
+        calls = self._calls(graph, "src/a.ts")
+        self.assertEqual(
+            calls,
+            [
+                ("src/a.pick", "src/a.helper", 4, "exact"),
+                ("src/a", "src/a.pick", 9, "exact"),
+            ],
+        )
+        # Overload signatures are not emitted as duplicate function nodes; the
+        # implementation owns the node and the line span.
+        pick_nodes = [
+            node for node in graph["nodes"] if node["kind"] == "function" and node["qualified_name"] == "src/a.pick"
+        ]
+        self.assertEqual(len(pick_nodes), 1)
+        self.assertEqual((pick_nodes[0]["line_start"], pick_nodes[0]["line_end"]), (3, 5))
+
+    def test_semicolonless_overloads_and_return_type_literals(self):
+        graph = resolve_files(
+            {
+                "src/a.ts": (
+                    "export function pick(x: string): string\n"
+                    "export function pick(x: number): number\n"
+                    "export function pick(x: any): any {\n"
+                    "  return helper(x);\n"
+                    "}\n"
+                    "function helper(v: any) { return v }\n"
+                    "export function make(cb: { onClick: () => void }): { run(): void } {\n"
+                    "  cb();\n"
+                    "  return { run: () => helper(1) };\n"
+                    "}\n"
+                ),
+            }
+        )
+        self.assertEqual(
+            self._calls(graph, "src/a.ts"),
+            [
+                ("src/a.pick", "src/a.helper", 4, "exact"),
+                ("src/a.make", "cb", 8, "unresolved"),
+                ("src/a.make", "src/a.helper", 9, "exact"),
+            ],
+        )
+
+    def test_declare_ambient_and_definition_files_emit_no_calls(self):
+        graph = resolve_files(
+            {
+                "src/ambient.ts": (
+                    "export declare function ghost(x: number): string;\n"
+                    "declare function ghost2(x: { run(): void }): { ping(): void };\n"
+                    "declare const ambient: { handle(v: string): void };\n"
+                    "declare class AmbientService {\n"
+                    "  compute(): { run(): void };\n"
+                    "}\n"
+                    "export declare class AmbientBox {\n"
+                    "  toggle(cb: { onClick: () => void }): void;\n"
+                    "}\n"
+                ),
+                "src/types.d.ts": (
+                    "export declare function ghost(x: number): string;\n"
+                    "export function ambientFn(x: { run(): void }): void;\n"
+                ),
+                "src/impl.ts": (
+                    "export function ghost(x: number): string { return String(x); }\n"
+                    "export function run(): void {}\n"
+                    "export function ping(): void {}\n"
+                    "export function handle(v: string): void {}\n"
+                ),
+            }
+        )
+        self.assertEqual(self._calls(graph, "src/ambient.ts"), [])
+        self.assertEqual(self._calls(graph, "src/types.d.ts"), [])
+
+    def test_real_calls_inside_functions_with_type_literals_still_count(self):
+        graph = resolve_files(
+            {
+                "src/withtypes.ts": (
+                    "export type Handler = { handle(v: string): void };\n"
+                    "export function make(cb: { onClick: () => void }): { run(): void } {\n"
+                    "  helper();\n"
+                    "  cb();\n"
+                    "  return { run: () => helper(1) };\n"
+                    "}\n"
+                    "function helper() { return 1; }\n"
+                ),
+            }
+        )
+        calls = self._calls(graph, "src/withtypes.ts")
+        self.assertEqual(
+            calls,
+            [
+                ("src/withtypes.make", "src/withtypes.helper", 3, "exact"),
+                ("src/withtypes.make", "cb", 4, "unresolved"),
+                ("src/withtypes.make", "src/withtypes.helper", 5, "exact"),
+            ],
+        )
+
+
 class GoParserTests(unittest.TestCase):
     def setUp(self):
         self.graph = resolve_files(

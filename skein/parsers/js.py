@@ -12,7 +12,6 @@ from .common import (
     brace_pairs,
     count_lines,
     depth_before,
-    find_body_brace,
     line_at,
     line_index,
     match_paren,
@@ -415,6 +414,250 @@ def _interval_contains(index: Tuple[List[int], List[int]], offset: int) -> bool:
     return position >= 0 and offset < prefix_max_end[position]
 
 
+def _previous_nonspace(code: str, index: int) -> int:
+    probe = index - 1
+    while probe >= 0 and code[probe] in " \t\r\n":
+        probe -= 1
+    return probe
+
+
+def _next_nonspace(code: str, index: int) -> int:
+    probe = index
+    length = len(code)
+    while probe < length and code[probe] in " \t\r\n":
+        probe += 1
+    return probe
+
+
+def _scan_balanced_statement(code: str, pos: int) -> int:
+    """End offset (exclusive) of a TypeScript statement/type expression.
+
+    Stops at a top-level semicolon, at a newline where the expression is
+    syntactically complete (ASI), before an enclosing ``}``, or at EOF.
+    Delimiters inside braces/parens/brackets (type literals, parameter lists,
+    generic object types) do not terminate the scan.
+    """
+    n = len(code)
+    index = pos
+    brace = paren = bracket = 0
+    while index < n:
+        char = code[index]
+        if char == "{":
+            brace += 1
+        elif char == "}":
+            if brace == 0 and paren == 0 and bracket == 0:
+                return index
+            brace = max(0, brace - 1)
+        elif char == "(":
+            paren += 1
+        elif char == ")":
+            if paren == 0 and brace == 0 and bracket == 0:
+                return index
+            paren = max(0, paren - 1)
+        elif char == "[":
+            bracket += 1
+        elif char == "]":
+            if bracket == 0 and brace == 0 and paren == 0:
+                return index
+            bracket = max(0, bracket - 1)
+        elif char == ";" and brace == 0 and paren == 0 and bracket == 0:
+            return index + 1
+        elif char == "\n" and brace == 0 and paren == 0 and bracket == 0:
+            prev_index = _previous_nonspace(code, index)
+            prev = code[prev_index] if prev_index >= 0 else ""
+            next_index = _next_nonspace(code, index + 1)
+            if next_index >= n:
+                return index
+            nxt = code[next_index]
+            previous_is_arrow = prev == ">" and prev_index > 0 and code[prev_index - 1] == "="
+            continuation = (
+                prev in "=|&,:(<[+-*/"
+                or previous_is_arrow
+                or nxt in "|&.?:=>"
+            )
+            if continuation:
+                index = next_index
+                continue
+            return index
+        index += 1
+    return n
+
+
+def _find_function_body(
+    code: str, pos: int, pairs: Dict[int, int]
+) -> Tuple[int, int]:
+    """Locate the executable body brace of a TS/JS function or method.
+
+    ``pos`` is the offset right after the parameter list's closing paren.
+    Returns ``(open_brace, end)``: ``open_brace`` is ``-1`` for a body-less
+    signature/overload/ambient declaration, in which case ``end`` is the end of
+    that declaration. Type-literal braces in a return type annotation (for
+    example ``: { run(): void }`` or a function type returning an object type)
+    are skipped rather than mistaken for the body.
+    """
+    n = len(code)
+    index = pos
+    paren = bracket = 0
+    while index < n:
+        char = code[index]
+        if char == "(":
+            paren += 1
+        elif char == ")":
+            if paren == 0 and bracket == 0:
+                return -1, index
+            paren = max(0, paren - 1)
+        elif char == "[":
+            bracket += 1
+        elif char == "]":
+            if bracket == 0 and paren == 0:
+                return -1, index
+            bracket = max(0, bracket - 1)
+        elif char == ";" and paren == 0 and bracket == 0:
+            return -1, index + 1
+        elif char == "{" and paren == 0 and bracket == 0:
+            prev_index = _previous_nonspace(code, index)
+            prev = code[prev_index] if prev_index >= 0 else ""
+            previous_is_arrow = prev == ">" and prev_index > 0 and code[prev_index - 1] == "="
+            if prev in ":<|&,([" or previous_is_arrow:
+                # A type-literal brace in the return type annotation, not the body.
+                close = pairs.get(index)
+                if close is None:
+                    return -1, index
+                index = close + 1
+                continue
+            return index, index
+        elif char == "\n" and paren == 0 and bracket == 0:
+            next_index = _next_nonspace(code, index + 1)
+            if next_index >= n:
+                return -1, index
+            prev_index = _previous_nonspace(code, index)
+            prev = code[prev_index] if prev_index >= 0 else ""
+            nxt = code[next_index]
+            previous_is_arrow = prev == ">" and prev_index > 0 and code[prev_index - 1] == "="
+            if nxt == "{":
+                # Allman-style body on the next line.
+                index = next_index
+                continue
+            if prev in "|&,:(<[" or previous_is_arrow or nxt in "|&.?>":
+                # Return type continued on the following line.
+                index = next_index
+                continue
+            return -1, index
+        index += 1
+    return -1, n
+
+
+def _find_block_body_brace(code: str, pos: int) -> int:
+    """First top-level ``{`` after ``pos`` (for ambient class/interface/namespace)."""
+    n = len(code)
+    index = pos
+    paren = bracket = 0
+    while index < n:
+        char = code[index]
+        if char == "(":
+            paren += 1
+        elif char == ")":
+            paren = max(0, paren - 1)
+        elif char == "[":
+            bracket += 1
+        elif char == "]":
+            bracket = max(0, bracket - 1)
+        elif char == "{" and paren == 0 and bracket == 0:
+            return index
+        elif char == ";" and paren == 0 and bracket == 0:
+            return -1
+        index += 1
+    return -1
+
+
+_AMBIENT_DECL_RE = re.compile(
+    rf"(?<![\w$.])(?:export\s+)?declare\s+(?:(abstract)\s+)?"
+    rf"(class|function|interface|type|const|let|var|enum|namespace|module|global|async)\b"
+)
+_TYPE_ALIAS_HEAD_RE = re.compile(rf"(?<![\w$.])(?:export\s+)?type\s+{_IDENT}\b")
+_INTERFACE_DECL_RE = re.compile(
+    rf"(?<![\w$.])(?:export\s+(?:default\s+)?)?interface\s+{_IDENT}"
+    rf"(?:\s*<[^>{{;]*>)?(?:\s+extends\s+[^{{;]+)?\s*\{{"
+)
+
+
+def _type_alias_equals(code: str, pos: int) -> int:
+    """Offset of the ``=`` after ``type Name<...>``, or -1 when this is not a type alias."""
+    length = len(code)
+    index = _next_nonspace(code, pos)
+    if index < length and code[index] == "<":
+        depth = 0
+        while index < length:
+            char = code[index]
+            if char == "<":
+                depth += 1
+            elif char == ">":
+                depth -= 1
+                if depth == 0:
+                    index += 1
+                    break
+            elif char in ";{}":
+                return -1
+            index += 1
+        index = _next_nonspace(code, index)
+    if index < length and code[index] == "=":
+        # Do not confuse a comparison or arrow token with the alias assignment.
+        if index + 1 < length and code[index + 1] == ">":
+            return -1
+        return index
+    return -1
+
+
+def _collect_non_callable_spans(
+    code: str,
+    pairs: Dict[int, int],
+    path: str,
+) -> List[Tuple[int, int]]:
+    """Declaration/type regions that can contain call-shaped syntax but never calls."""
+    spans: List[Tuple[int, int]] = []
+    length = len(code)
+    if path.lower().endswith(".d.ts"):
+        # Ambient declaration files contain no executable statements.
+        return [(0, length + 1)]
+
+    # TypeScript interfaces: bodies plus extends/type-parameter headers.
+    for match in _INTERFACE_DECL_RE.finditer(code):
+        start = match.start()
+        if not _at_stmt_start(code, start):
+            continue
+        open_brace = match.end() - 1
+        close_brace = pairs.get(open_brace, length - 1)
+        spans.append((start, close_brace + 1))
+
+    # Type aliases: `type X = ...;` (including object type literals / function types).
+    for match in _TYPE_ALIAS_HEAD_RE.finditer(code):
+        start = match.start()
+        if not _at_stmt_start(code, start):
+            continue
+        equals = _type_alias_equals(code, match.end())
+        if equals < 0:
+            continue
+        end = _scan_balanced_statement(code, equals + 1)
+        spans.append((start, end))
+
+    # Ambient (`declare ...`) declarations: functions, classes, namespaces, consts, types.
+    block_keywords = {"class", "interface", "enum", "namespace", "module", "global"}
+    for match in _AMBIENT_DECL_RE.finditer(code):
+        start = match.start()
+        if not _at_stmt_start(code, start):
+            continue
+        keyword = match.group(2)
+        end = -1
+        if keyword in block_keywords:
+            open_brace = _find_block_body_brace(code, match.end())
+            if open_brace >= 0:
+                end = pairs.get(open_brace, length - 1) + 1
+        if end < 0:
+            end = _scan_balanced_statement(code, match.end())
+        spans.append((start, end))
+    return spans
+
+
 def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
     line_count = count_lines(text)
     fact = base_fact(path, lang, line_count)
@@ -446,6 +689,7 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
     symbols: List[Dict[str, Any]] = []
     header_spans: List[Tuple[int, int]] = []
     body_spans: List[Tuple[int, int, str, Optional[str]]] = []
+    non_callable_spans: List[Tuple[int, int]] = []
     top_level_names: Dict[str, Dict[str, Any]] = {}
 
     def add_node(node: Dict[str, Any]) -> bool:
@@ -524,22 +768,14 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
             close_paren = match_paren(code, open_paren, close_brace)
             if close_paren < 0:
                 continue
-            scan = close_paren + 1
-            while scan < close_brace and code[scan] in " \t\r\n":
-                scan += 1
-            # Allow a TypeScript return type before the body brace.
-            brace = -1
-            while scan < close_brace:
-                ch = code[scan]
-                if ch == "{":
-                    brace = scan
-                    break
-                if ch == ";":
-                    break
-                scan += 1
-            if brace < 0:
+            # Skip TypeScript return-type literals and body-less signatures
+            # (abstract/overload/ambient methods).
+            brace, _ = _find_function_body(code, close_paren + 1, pairs)
+            if brace < 0 or brace >= close_brace:
                 continue
             method_close = close_of(brace)
+            if method_close > close_brace:
+                continue
             abs_start = body_offset + m_start
             while abs_start < brace and code[abs_start] in " \t\r\n":
                 abs_start += 1
@@ -585,8 +821,11 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
         close_paren = match_paren(code, open_paren)
         if close_paren < 0:
             continue
-        open_brace = find_body_brace(code, close_paren + 1, stop_chars=";")
+        open_brace, declaration_end = _find_function_body(code, close_paren + 1, pairs)
         if open_brace < 0:
+            # Ambient (`declare function`), overload, or otherwise body-less
+            # signature: parameter/return types must never become call edges.
+            non_callable_spans.append((start, declaration_end))
             continue
         close_brace = close_of(open_brace)
         name = match.group(1)
@@ -637,7 +876,7 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
         is_function_expr = "function" in matched
         body_start = match.end()
         if is_function_expr:
-            open_brace = find_body_brace(code, match.end(), stop_chars=";")
+            open_brace, _ = _find_function_body(code, match.end(), pairs)
             if open_brace < 0:
                 continue
             body_start = open_brace + 1
@@ -796,10 +1035,12 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
             fact["default_export"] = top_level_names[target_name]["qualified_name"]
 
     # ---- Call sites ----------------------------------------------------------------
-    # Sweep call matches in source order. Header/class containment is O(log n) and
-    # the innermost containing function/method body is maintained with a lazy heap,
-    # keeping minified single-line bundles near-linear instead of calls x spans.
+    # Sweep call matches in source order. Header/class/non-callable containment is
+    # O(log n) and the innermost containing function/method body is maintained with
+    # a lazy heap, keeping minified single-line bundles near-linear.
+    non_callable_spans.extend(_collect_non_callable_spans(code, pairs, path))
     header_index = _build_interval_index(header_spans)
+    non_callable_index = _build_interval_index(non_callable_spans)
     class_index = _build_interval_index([(start, end + 1) for start, end in class_spans])
     body_sorted = sorted(
         ((bs, be, node_id_value, class_qn) for bs, be, node_id_value, class_qn in body_spans if be > bs),
@@ -817,6 +1058,8 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
         if first in JS_RESERVED:
             continue
         if _interval_contains(header_index, offset):
+            continue
+        if _interval_contains(non_callable_index, offset):
             continue
         while body_cursor < len(body_sorted) and body_sorted[body_cursor][0] <= offset:
             bs, be, node_id_value, class_qn = body_sorted[body_cursor]
