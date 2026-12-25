@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests (stdlib only, no install needed)
+        run: python -m unittest discover -s tests -v
+
+      - name: Index the polyglot sample repository
+        run: python -m skein index examples/sample-repo --force --json
+
+      - name: Smoke-test CLI queries
+        run: |
+          python -m skein --db examples/sample-repo/.skein/graph.db stats --json
+          python -m skein --db examples/sample-repo/.skein/graph.db callers py.util.normalize_sku
+          python -m skein --db examples/sample-repo/.skein/graph.db path py.app.main py.util.normalize_sku
+          python -m skein --db examples/sample-repo/.skein/graph.db export --format mermaid --limit 25
+
+      - name: Build the HTML viewer
+        run: python -m skein --db examples/sample-repo/.skein/graph.db viz --out viewer-smoke.html --limit 50
+
+  package:
+    name: package (sdist + wheel, zero runtime deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and inspect package metadata
+        run: |
+          python -m pip install --upgrade build
+          python -m build
+          python - <<'PY'
+          import glob, zipfile
+          wheel = glob.glob("dist/*.whl")[0]
+          with zipfile.ZipFile(wheel) as archive:
+              names = archive.namelist()
+          assert any(name.startswith("skein/") for name in names), names
+          assert not any("examples/" in name or "tests/" in name for name in names), names
+          print("wheel ok:", wheel, len(names), "files")
+          PY
+
+      - name: Install wheel in a clean venv and run the CLI
+        run: |
+          python -m venv /tmp/skein-venv
+          /tmp/skein-venv/bin/pip install dist/*.whl
+          cd examples/sample-repo
+          /tmp/skein-venv/bin/skein index . --json > /tmp/skein-index.json
+          /tmp/skein-venv/bin/skein stats
+          /tmp/skein-venv/bin/skein callers py.util.normalize_sku

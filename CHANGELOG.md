@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to skein are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-25
+
+First public release: "Stop grepping. Start asking who calls this."
+
+### Added
+
+- **Code graph indexer.** `skein index` parses a repository with pure-Python,
+  stdlib-only parsers into a deterministic SQLite graph at `.skein/graph.db`:
+  files, symbols, calls, imports, and inheritance, with `file:line` evidence and
+  how each edge was resolved. Supported languages: Python, JavaScript and
+  TypeScript, Go, Rust, and C/C++; Markdown, JSON, and YAML files are indexed
+  as document nodes. No vector store, no embeddings, no daemon.
+- **CLI.** `skein index` builds or refreshes the graph; `stats` summarizes it;
+  `find` locates symbols; `outline` lists what a file or symbol defines;
+  `callers` and `callees` show incoming and outgoing calls; `impact` returns the
+  transitive blast radius of a change; `path` shows how one symbol reaches
+  another; `viz` renders a graph viewer; `mcp` starts the MCP server.
+- **MCP server.** `skein mcp` speaks the Model Context Protocol over stdio so
+  coding agents can query the graph directly (find, outline, callers, callees,
+  impact, path, stats) without grepping or shelling out. Local-only: no network
+  listener, no authentication layer, no cloud calls.
+- **Viewer.** `skein viz` renders an interactive HTML view of the graph for
+  exploring files, symbols, and edges in a browser.
+- **Agent integrations** in `extras/integrations/`: paste-ready instruction
+  snippets, MCP configuration, and example prompts for Claude Code, OpenAI
+  Codex, OpenCode, Cursor, Gemini CLI, and Windsurf.
+- **VS Code tasks** in `extras/vscode/`: run `skein index`, `skein impact`, and
+  `skein find` from the editor with a prompted symbol.
+- **CI graph diff** in `extras/ci/`: a recipe and stdlib-only `graph_diff.py`
+  that index base and head in separate checkouts, export JSON snapshots, diff
+  symbol counts and edges, and fail the job when a change introduces a new
+  cycle.
+- **Community files:** bug report, feature request, and language request issue
+  forms; a pull request template; this changelog; the Contributor Covenant 2.1
+  Code of Conduct; and a security policy covering untrusted-repository
+  indexing.
+
+### Security
+
+- Documented the threat model and reporting process in
+  [`SECURITY.md`](SECURITY.md): no execution of indexed repository code, path
+  handling for hostile file names, ReDoS and oversized-file guidance, local-only
+  MCP server, XSS-safe rendering of symbol names in the viewer, and handling of
+  shared SQLite databases and snapshots.

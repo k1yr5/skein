@@ -1,0 +1,95 @@
+name: Bug report
+description: Report a crash, a wrong graph edge, bad CLI output, or a broken MCP tool.
+title: "[bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make skein accurate. **Do not paste private source code, secrets, or paths you would not share publicly.** A minimal reproduction with invented identifiers is far more useful than a full repository dump.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Preflight
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I reproduced this on the latest `main` with a fresh `skein index`.
+          required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where does the bug show up?
+      options:
+        - CLI command
+        - MCP server (stdio)
+        - Indexing or graph accuracy
+        - Viewer (`skein viz`)
+        - Install or packaging
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: The exact command or MCP tool call and the output you received.
+      placeholder: |
+        Ran: skein callers parse_file
+        Got: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+      description: If a graph edge is wrong, say which symbol should call or reach which, and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The smallest files or commands that trigger the bug, plus the branch or fixture if it is unusual.
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: skein version or commit
+      description: Output of `skein --version`, or the commit SHA you built from.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.12.4 on Windows 11
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Traceback or debug output (optional)
+      description: Paste logs here. Remove anything private first.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: security
+    attributes:
+      label: Security
+      options:
+        - label: This report does not describe a security vulnerability (I will report those privately per SECURITY.md).
+          required: true

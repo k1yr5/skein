@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skein"
+version = "0.1.0"
+description = "Any codebase, unknotted into a queryable graph. Deterministic AST-based code graph in SQLite with a CLI, MCP server, and self-contained HTML viewer."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+  { name = "skein contributors" }
+]
+keywords = [
+  "code-graph",
+  "call-graph",
+  "static-analysis",
+  "mcp",
+  "sqlite",
+  "developer-tools",
+  "python",
+  "cli",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Code Generators",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.scripts]
+skein = "skein.cli:main"
+
+[tool.setuptools]
+packages = ["skein", "skein.parsers"]
+include-package-data = false

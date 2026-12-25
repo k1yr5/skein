@@ -1,0 +1,94 @@
+name: Language request
+description: Ask for indexing support for a new language or better parsing of an existing one.
+title: "[language] "
+labels:
+  - language
+  - parser
+body:
+  - type: markdown
+    attributes:
+      value: |
+        skein builds its graph with pure-Python, stdlib-only parsers. Language support is the hardest part of the project, so requests that include a concrete construct list and a testable corpus move fastest. One request per language, please.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Preflight
+      options:
+        - label: I checked the supported languages list and this language (or gap) is not covered yet.
+          required: true
+        - label: I searched existing language requests for this language.
+          required: true
+
+  - type: input
+    id: language
+    attributes:
+      label: Language and version
+      description: Name the language and the versions people actually use today.
+      placeholder: "Kotlin 2.x, or Ruby 3.3"
+    validations:
+      required: true
+
+  - type: input
+    id: extensions
+    attributes:
+      label: File extensions and build files
+      description: Which file extensions should be indexed, and which manifest or config files matter?
+      placeholder: ".kt, .kts, build.gradle.kts"
+    validations:
+      required: true
+
+  - type: textarea
+    id: questions
+    attributes:
+      label: What should the graph answer?
+      description: Which symbols (functions, methods, classes, traits, modules) and edges (calls, imports, inheritance, implements) matter for your codebase?
+      placeholder: |
+        - functions and methods, including extension functions
+        - class inheritance and interface implementation
+        - imports between files
+    validations:
+      required: true
+
+  - type: textarea
+    id: constructs
+    attributes:
+      label: Representative constructs
+      description: Paste a short, non-proprietary snippet that any parser for this language must handle.
+      placeholder: |
+        fun greet(name: String): String = "hello $name"
+
+        class Greeter(val prefix: String) {
+            fun run() = greet(prefix)
+        }
+    validations:
+      required: true
+
+  - type: textarea
+    id: corpus
+    attributes:
+      label: Public corpus for testing
+      description: Link one or more open-source repositories this parser should index correctly. Note size and license if you can.
+      placeholder: "https://github.com/example/project (MIT, ~50k lines)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: edge-cases
+    attributes:
+      label: Known tricky cases
+      description: Dynamic dispatch, macros, generated files, overloads, preprocessor branches, or anything that tends to break naive parsers.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: How you can help
+      options:
+        - label: I can review or test a parser against the corpus above.
+          required: false
+        - label: I can contribute parser code or fixtures.
+          required: false
+        - label: I understand parsers must stay stdlib-only (no tree-sitter or third-party packages).
+          required: true

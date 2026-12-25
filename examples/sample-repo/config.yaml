@@ -1,0 +1,7 @@
+pipeline:
+  name: sample-pricing
+  currency: USD
+  trace: true
+  refs:
+    defaults:
+      $ref: config.json

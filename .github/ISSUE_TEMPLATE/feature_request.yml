@@ -1,0 +1,84 @@
+name: Feature request
+description: Suggest a new query, CLI option, MCP tool, parser capability, or integration.
+title: "[feature] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        skein stays small, deterministic, and stdlib-only on purpose. The strongest requests describe a real question about a real codebase that skein currently answers poorly or not at all.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Preflight
+      options:
+        - label: I searched existing issues and the docs, and this is not already proposed.
+          required: true
+        - label: This fits skein's scope (code graph, CLI, MCP, viewer) rather than a separate tool.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the question you asked about your codebase and where skein fell short today.
+      placeholder: |
+        When I review a pull request, I want to know whether any new function creates a call cycle ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should skein do? Include the command, flag, or MCP tool name you imagine, and the output you expect.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which part of skein is this about?
+      options:
+        - CLI commands
+        - MCP server and agent tools
+        - Indexing and language parsers
+        - Graph queries (callers, callees, impact, path, find, outline)
+        - Viewer (`skein viz`)
+        - Extras and agent integrations
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: example
+    attributes:
+      label: Example usage
+      description: Show what a session would look like if this existed.
+      render: shell
+      placeholder: |
+        $ skein impact build_graph
+        ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing commands, flags, or workarounds you tried and why they fall short.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be willing to test this on a real repository.
+          required: false
+        - label: I would be willing to open a pull request for this.
+          required: false

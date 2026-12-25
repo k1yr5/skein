@@ -1,0 +1,8 @@
+{
+  "name": "skein-sample",
+  "currency": "USD",
+  "languages": ["python", "typescript", "go", "rust"],
+  "services": {
+    "pricing": { "$ref": "config.yaml" }
+  }
+}
