@@ -20,10 +20,13 @@ First public release: "Stop grepping. Start asking who calls this."
   TypeScript, Go, Rust, and C/C++; Markdown, JSON, and YAML files are indexed
   as document nodes. No vector store, no embeddings, no daemon.
 - **CLI.** `skein index` builds or refreshes the graph; `stats` summarizes it;
-  `find` locates symbols; `outline` lists what a file or symbol defines;
-  `callers` and `callees` show incoming and outgoing calls; `impact` returns the
+  `find` locates symbols; `outline` lists what a file or symbol defines; `file`
+  shows a file's symbols, outgoing imports, and incoming importers; `callers`
+  and `callees` show incoming and outgoing calls; `impact` returns the
   transitive blast radius of a change; `path` shows how one symbol reaches
-  another; `viz` renders a graph viewer; `mcp` starts the MCP server.
+  another; `export` dumps the graph as JSON, Mermaid, or Graphviz DOT; `viz`
+  renders a graph viewer; `mcp` starts the MCP server; `watch` polls the
+  repository and re-indexes when files change.
 - **MCP server.** `skein mcp` speaks the Model Context Protocol over stdio so
   coding agents can query the graph directly (find, outline, callers, callees,
   impact, path, stats) without grepping or shelling out. Local-only: no network
