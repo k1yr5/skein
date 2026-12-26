@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -303,14 +304,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except SkeinError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except BrokenPipeError:
+        # The reader went away (`skein export | head`, a closed pager, ...).
+        # BrokenPipeError is an OSError, so this has to come before the handler
+        # below. Point stdout at devnull so the interpreter's last flush at
+        # shutdown does not raise the same error again.
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+            os.close(devnull)
+        except (OSError, ValueError):
+            pass
+        return 0
     except (sqlite3.Error, OSError) as exc:
         # Defensive: storage/indexer translate expected failures to SkeinError, but
         # hostile filesystem states (read-only ACLs, vanishing .skein dirs, ...)
         # must still exit cleanly instead of printing a traceback.
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    except BrokenPipeError:
-        return 0
     except KeyboardInterrupt:
         return 130
 

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests.helpers import copy_sample, run_cli
+from tests.helpers import copy_sample, project_env, run_cli
 
 from skein.export import export_dot, export_graph, export_json, export_mermaid
 from skein.indexer import index_repo
@@ -164,6 +166,25 @@ class ExportTests(unittest.TestCase):
 
         bad = run_cli(["export", "--format", "yaml"], self.root)
         self.assertEqual(bad.returncode, 2)
+
+    def test_cli_export_exits_quietly_when_reader_closes_pipe(self):
+        # `skein export | head` closes stdout early. That is not an error.
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "skein", "export", "--format", "json"],
+            cwd=str(self.root),
+            env=project_env(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            proc.stdout.read(64)
+            proc.stdout.close()
+            stderr = proc.stderr.read().decode("utf-8", "replace")
+        finally:
+            if not proc.stderr.closed:
+                proc.stderr.close()
+        self.assertEqual(proc.wait(timeout=60), 0)
+        self.assertEqual(stderr, "")
 
 
 if __name__ == "__main__":

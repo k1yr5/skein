@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now skips a directory only when the directory itself is ignored, so a file
   re-included by a later negation (`build/*` followed by `!build/keep.py`) is
   indexed instead of being pruned along with its siblings.
+- **Piping output into a reader that closes early.** `BrokenPipeError` is an
+  `OSError`, so the CLI's generic `OSError` handler caught it before the
+  dedicated `BrokenPipeError` branch: `skein export | head` printed
+  `error: BrokenPipeError: [Errno 32] Broken pipe` and exited 2. It now exits
+  0 without printing anything.
 
 ## [0.1.0] - 2026-12-25
 
