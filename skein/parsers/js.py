@@ -1054,8 +1054,12 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
         if not expr:
             continue
         offset = match.start(1)
-        first = expr.split(".")[0]
-        if first in JS_RESERVED:
+        parts = expr.split(".")
+        first = parts[0]
+        # `this.method()` and `super.method()` are kept so the resolver can tie
+        # them to the enclosing class via context_class. Bare keyword calls
+        # (`super()`) and field chains (`this.cache.get`) are still skipped.
+        if first in JS_RESERVED and not (first in ("this", "super") and len(parts) == 2):
             continue
         if _interval_contains(header_index, offset):
             continue
@@ -1078,7 +1082,6 @@ def parse_js(path: str, text: str, lang: str = "typescript") -> Dict[str, Any]:
         else:
             src_id = module_node["id"]
             context_class = None
-        parts = expr.split(".")
         calls.append(
             {
                 "src": src_id,

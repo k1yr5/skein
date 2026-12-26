@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`this.method()` and `super.method()` calls in JS/TS.** The call scanner
+  skipped any call whose receiver started with a reserved word, so calls in
+  class methods that went through `this.` or `super.` never became `calls`
+  edges even though the resolver already maps them to the enclosing class.
+  Direct calls like `this.prepare()` and `super.start()` are now recorded
+  (resolving through the method's class), while bare keyword calls (`super()`)
+  and field chains (`this.cache.get(...)`) are still skipped.
 - **Single-line C++ templates and trailing return types.** A definition written on
   one line as `template <typename T> T max(T a, T b) { ... }` was skipped because
   the line started with `template`, and `auto add(int a, int b) -> int { ... }` was
