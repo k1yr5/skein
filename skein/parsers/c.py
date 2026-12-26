@@ -54,10 +54,12 @@ _C_IDENT = r"[^\W\d]\w*"
 _C_NAME = r"(?:[^\W\d]|~)\w*"
 CALL_RE = re.compile(rf"(?<![\w])({_C_IDENT}(?:\s*(?:->|\.)\s*{_C_IDENT})*)\s*\(")
 FUNC_DEF_RE = re.compile(
-    r"(?m)^[ \t]*(?!(?:if|for|while|switch|else|do|return|case|goto|sizeof|typedef|using|"
+    r"(?m)^[ \t]*(?:template[ \t]*<[^;{}\n]*>[ \t]*)?"
+    r"(?!(?:if|for|while|switch|else|do|return|case|goto|sizeof|typedef|using|"
     r"namespace|template|catch|throw)\b)"
     r"(?P<prefix>(?:[^\W\d]|~)[\w:<>,*&~ \t]*?[ \t*&]+)"
-    rf"(?P<name>{_C_NAME})\s*\((?P<params>[^;{{}}]*)\)\s*(?:const\s*)?(?:noexcept\s*)?\{{"
+    rf"(?P<name>{_C_NAME})\s*\((?P<params>[^;{{}}]*)\)\s*(?:const\s*)?(?:noexcept\s*)?"
+    r"(?:->\s*[^;{}]+?)?\s*\{"
 )
 INCLUDE_RE = re.compile(r"""(?m)^[ \t]*#[ \t]*include[ \t]*(["<])([^">]+)[">]""")
 CPP_ATTRIBUTE_RE = re.compile(r"\[\[[^\[\]]*\]\]")

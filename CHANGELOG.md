@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Single-line C++ templates and trailing return types.** A definition written on
+  one line as `template <typename T> T max(T a, T b) { ... }` was skipped because
+  the line started with `template`, and `auto add(int a, int b) -> int { ... }` was
+  not matched because the pattern expected the body brace right after the parameter
+  list. Both forms are now indexed, and calls in their bodies attach to the function.
 - **Rust functions returning array types.** A signature like `fn blank() -> [u8; 4] {`
   or `-> Result<(), [u8; 4]>` was treated as a body-less declaration because the
   scanner stopped at the `;` inside the brackets, so the function and every call in
