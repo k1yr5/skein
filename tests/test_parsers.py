@@ -813,5 +813,44 @@ class DocsAndDeterminismTests(unittest.TestCase):
         )
 
 
+class JavaScriptThisAndSuperCallTests(unittest.TestCase):
+    """`this.method()` / `super.method()` calls resolve through the enclosing class."""
+
+    def setUp(self):
+        self.graph = resolve_files(
+            {
+                "src/service.ts": (
+                    "export class Base {\n"
+                    "  start(): void {}\n"
+                    "}\n\n"
+                    "export class Service extends Base {\n"
+                    "  run(): void {\n"
+                    "    this.prepare();\n"
+                    "    super.start();\n"
+                    "    this.cache.get('key');\n"
+                    "  }\n\n"
+                    "  prepare(): void {}\n"
+                    "}\n"
+                ),
+            }
+        )
+
+    def test_this_and_super_calls_are_recorded(self):
+        calls = edges_between(self.graph, "src/service.Service.run", None, "calls")
+        by_id = nodes_by_id(self.graph)
+        resolved = {
+            by_id[edge["dst"]]["qualified_name"]: edge["resolution"]
+            for edge in calls
+            if edge.get("dst") is not None
+        }
+        self.assertEqual(resolved.get("src/service.Service.prepare"), "exact")
+        self.assertIn("src/service.Base.start", resolved)
+        # Field chains through `this` are not direct method calls on the class.
+        self.assertEqual(
+            sorted(edge.get("target") or "" for edge in calls if edge.get("dst") is None),
+            [],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
