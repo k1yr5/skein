@@ -40,46 +40,102 @@ def _glob_to_regex(pattern: str) -> re.Pattern:
     n = len(pattern)
     while i < n:
         char = pattern[i]
-        if char == "*":
-            if pattern[i : i + 2] == "**":
+        if char == "\\":
+            # A backslash quotes the next character (git wildmatch).
+            if i + 1 < n:
+                out.append(re.escape(pattern[i + 1]))
                 i += 2
-                if i < n and pattern[i] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
+            else:
+                out.append(re.escape("\\"))
+                i += 1
+            continue
+        if char == "*":
+            j = i
+            while j < n and pattern[j] == "*":
+                j += 1
+            at_segment_start = i == 0 or pattern[i - 1] == "/"
+            if j - i == 2 and at_segment_start and (j == n or pattern[j] == "/"):
+                # "**" is only special as a whole path segment: leading "**/",
+                # trailing "/**" and "/**/" cross directories. Any other run
+                # of asterisks stays inside a single path component.
+                if j == n:
                     out.append(".*")
+                    i = j
+                else:
+                    out.append("(?:.*/)?")
+                    i = j + 1
                 continue
             out.append("[^/]*")
-        elif char == "?":
+            i = j
+            continue
+        if char == "?":
             out.append("[^/]")
-        elif char == "[":
-            close = pattern.find("]", i + 1)
-            if close < 0:
-                out.append(r"\[")
-            else:
-                stuff = pattern[i + 1 : close]
-                if stuff.startswith("!"):
-                    stuff = "^" + stuff[1:]
-                out.append("[" + stuff + "]")
-                i = close
-        else:
-            out.append(re.escape(char))
+            i += 1
+            continue
+        if char == "[":
+            j = i + 1
+            negated_class = j < n and pattern[j] == "!"
+            if negated_class:
+                j += 1
+            body_start = j
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n:
+                if pattern[j] == "\\":
+                    j += 2
+                    continue
+                if pattern[j] == "]":
+                    break
+                j += 1
+            if j >= n:
+                # Git's wildmatch aborts on an unterminated class: the pattern
+                # matches nothing instead of crashing or matching a literal "[".
+                return re.compile(r"(?!)")
+            class_out: List[str] = []
+            k = body_start
+            while k < j:
+                ch = pattern[k]
+                if ch == "\\" and k + 1 < j:
+                    class_out.append(re.escape(pattern[k + 1]))
+                    k += 2
+                    continue
+                if ch in "\\]^[":
+                    class_out.append("\\" + ch)
+                else:
+                    class_out.append(ch)
+                k += 1
+            out.append("[" + ("^" if negated_class else "") + "".join(class_out) + "]")
+            i = j + 1
+            continue
+        out.append(re.escape(char))
         i += 1
     return re.compile("^" + "".join(out) + "$")
 
 
+def _strip_trailing_spaces(line: str) -> str:
+    """Strip trailing whitespace, keeping spaces quoted with a backslash."""
+    end = len(line)
+    while end > 0 and line[end - 1] in " \t":
+        backslashes = 0
+        probe = end - 2
+        while probe >= 0 and line[probe] == "\\":
+            backslashes += 1
+            probe -= 1
+        if backslashes % 2 == 1:
+            break
+        end -= 1
+    return line[:end]
+
+
 def parse_gitignore_line(raw: str, base: str) -> Optional[IgnoreRule]:
     line = raw.rstrip("\r\n")
-    line = line.rstrip()
-    if not line or line.lstrip().startswith("#"):
+    line = _strip_trailing_spaces(line)
+    if not line or line.startswith("#"):
         return None
     negated = False
     if line.startswith("!"):
         negated = True
         line = line[1:]
-    elif line.startswith("\\!") or line.startswith("\\#"):
-        line = line[1:]
-    line = line.replace("\\ ", " ")
     if not line:
         return None
     dir_only = line.endswith("/")
