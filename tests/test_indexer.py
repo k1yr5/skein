@@ -54,6 +54,19 @@ class IgnoreAndDiscoveryTests(unittest.TestCase):
         self.assertTrue(cli_excluded("nested/dir/file.tmp.py", ["*.tmp.py"]))
         self.assertFalse(cli_excluded("keep.py", ["vendor", "*.gen.py"]))
 
+    def test_negation_inside_wildcard_directory_rule(self):
+        write_files(
+            self.root,
+            {
+                ".gitignore": "build/*\n!build/keep.py\n",
+                "build/drop.py": "def drop():\n    pass\n",
+                "build/keep.py": "def keep():\n    pass\n",
+            },
+        )
+        found = discover_files(self.root, exclude=["vendor", "*.tmp.py"])
+        self.assertIn("build/keep.py", found)
+        self.assertNotIn("build/drop.py", found)
+
     def test_builtin_dirs_are_skipped(self):
         write_files(
             self.root,
