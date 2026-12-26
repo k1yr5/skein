@@ -4,16 +4,49 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import unquote
 
 from ..model import base_fact, make_edge, make_node
 from .common import count_lines, line_at, line_index
 
 MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+[\"'][^)]*[\"'])?\)")
-MD_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+(.+?)\s*#*\s*$")
+MD_HEADING_RE = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)[ \t]*$")
+MD_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 JSON_REF_RE = re.compile(r'"\$ref"\s*:\s*"([^"]+)"')
 YAML_REF_RE = re.compile(r"""(?m)^[ \t]*(?:-[ \t]*)?\$ref:[ \t]*['"]?([^'"\s#]+)""")
+
+
+def _markdown_title(text: str) -> Optional[str]:
+    """Return the first ATX heading outside fenced code blocks, or ``None``."""
+
+    fence: Optional[tuple[str, int]] = None
+    for raw in text.splitlines():
+        line = raw.rstrip("\r")
+        fence_match = MD_FENCE_RE.match(line)
+        if fence_match:
+            run = fence_match.group(1)
+            marker = (run[0], len(run))
+            rest = line[fence_match.end() :]
+            if fence is None:
+                # A backtick fence's info string may not contain backticks, so
+                # "```code```" on one line is an inline code span, not a fence.
+                if not (run[0] == "`" and "`" in rest):
+                    fence = marker
+            elif marker[0] == fence[0] and marker[1] >= fence[1] and rest.strip() == "":
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        heading = MD_HEADING_RE.match(line)
+        if not heading:
+            continue
+        # CommonMark: closing hashes only count when preceded by a space, so
+        # "## C#" keeps its final hash while "## Title ##" becomes "Title".
+        content = re.sub(r"[ \t]+#+[ \t]*\Z", "", heading.group(1)).rstrip(" \t")
+        if content:
+            return _clean_title(content)
+    return None
 
 
 def _clean_title(raw: str) -> str:
@@ -45,9 +78,9 @@ def parse_doc(path: str, text: str, lang: str) -> Dict[str, Any]:
 
     title = filename
     if lang == "markdown":
-        heading = MD_HEADING_RE.search(text)
+        heading = _markdown_title(text)
         if heading:
-            title = _clean_title(heading.group(1))
+            title = heading
     elif lang == "json":
         try:
             json.loads(text)
