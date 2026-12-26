@@ -740,6 +740,29 @@ class CParserTests(unittest.TestCase):
         self.assertTrue(edges_between(graph, "csrc.modern.add", None, "calls", dst_target="helper"))
         self.assertTrue(edges_between(graph, "csrc.modern.wrap", None, "calls", dst_target="helper"))
 
+    def test_cpp_digit_separators_keep_later_functions_and_calls(self):
+        cpp = (
+            "#include <cstdint>\n"  # 1
+            "int first() {\n"  # 2
+            "    int budget = 1'000'000'000;\n"  # 3
+            "    return helper(budget);\n"  # 4
+            "}\n"  # 5
+            "int second() {\n"  # 6
+            "    char q = '\\'';\n"  # 7
+            "    int small = 2'500;\n"  # 8
+            "    return other(small) + helper(q);\n"  # 9
+            "}\n"  # 10
+        )
+        graph = resolve_files({"csrc/digits.cpp": cpp})
+        nodes = nodes_by_qn(graph)
+        self.assertIn("csrc.digits.first", nodes)
+        self.assertIn("csrc.digits.second", nodes)
+        self.assertEqual(nodes["csrc.digits.first"]["line_end"], 5)
+        self.assertEqual(nodes["csrc.digits.second"]["line_start"], 6)
+        self.assertTrue(edges_between(graph, "csrc.digits.first", None, "calls", dst_target="helper"))
+        self.assertTrue(edges_between(graph, "csrc.digits.second", None, "calls", dst_target="other"))
+        self.assertTrue(edges_between(graph, "csrc.digits.second", None, "calls", dst_target="helper"))
+
 
 class DocsAndDeterminismTests(unittest.TestCase):
     def test_docs_nodes_and_references(self):
