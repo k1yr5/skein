@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Markdown doc titles no longer come from fenced code.** The first `# ...` line
+  inside a fenced code block, such as a shell snippet starting with
+  `# install deps`, was used as the document title instead of the real heading
+  after the fence. Fenced blocks using backticks or tildes are skipped now, and
+  closing hashes only strip when a space precedes them, so `## C#` keeps its
+  final hash while `# Title ###` becomes `Title`.
 - **`this.method()` and `super.method()` calls in JS/TS.** The call scanner
   skipped any call whose receiver started with a reserved word, so calls in
   class methods that went through `this.` or `super.` never became `calls`

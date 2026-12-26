@@ -780,6 +780,21 @@ class DocsAndDeterminismTests(unittest.TestCase):
         self.assertIn("invalid JSON", fact["error"])
         self.assertEqual({n["kind"] for n in fact["nodes"]}, {"file", "doc"})
 
+    def test_markdown_title_skips_fenced_code_and_keeps_closing_hash(self):
+        graph = resolve_files(
+            {
+                "shell.md": "```bash\n# install deps\nnpm ci\n```\n\n# Real Title\n",
+                "tilde.md": "~~~\n# fake heading\n~~~\n\n## C#\n",
+                "closing.md": "# Title ###\n",
+                "fence-only.md": "```\n# not a heading\n```\n",
+            }
+        )
+        names = {n["file"]: n["name"] for n in graph["nodes"] if n["kind"] == "doc"}
+        self.assertEqual(names["shell.md"], "Real Title")
+        self.assertEqual(names["tilde.md"], "C#")
+        self.assertEqual(names["closing.md"], "Title")
+        self.assertEqual(names["fence-only.md"], "fence-only.md")
+
     def test_stable_ids_deterministic_order_and_resolution_values(self):
         files = {
             "a.py": "from b import helper\n\ndef run():\n    return helper() + len([])\n",
