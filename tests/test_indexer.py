@@ -11,7 +11,12 @@ from pathlib import Path
 from tests.helpers import index_files, write_files
 
 from skein.indexer import index_repo
-from skein.ignore import cli_excluded, discover_files
+from skein.ignore import (
+    cli_excluded,
+    discover_files,
+    is_gitignored,
+    parse_gitignore_line,
+)
 from skein.queries import Graph
 from skein.storage import load_graph, read_stats
 from skein.watch import watch_repo
@@ -66,6 +71,61 @@ class IgnoreAndDiscoveryTests(unittest.TestCase):
         found = discover_files(self.root, exclude=["vendor", "*.tmp.py"])
         self.assertIn("build/keep.py", found)
         self.assertNotIn("build/drop.py", found)
+
+    def test_gitignore_escapes_and_character_classes(self):
+        def rules(pattern):
+            return [parse_gitignore_line(pattern, "")]
+
+        # Backslash-quoted metacharacters and spaces match literally.
+        self.assertTrue(is_gitignored("*", rules(r"\*")))
+        self.assertFalse(is_gitignored("abc", rules(r"\*")))
+        self.assertTrue(is_gitignored("a?b", rules(r"a\?b")))
+        self.assertFalse(is_gitignored("axb", rules(r"a\?b")))
+        self.assertTrue(is_gitignored("[abc]", rules(r"\[abc\]")))
+        self.assertTrue(is_gitignored("foo#bar", rules(r"foo\#bar")))
+        self.assertTrue(is_gitignored("foo ", rules(r"foo\ ")))
+        self.assertFalse(is_gitignored("foo", rules(r"foo\ ")))
+        # A leading "#" only starts a comment in column 0.
+        self.assertIsNone(parse_gitignore_line("# comment", ""))
+        self.assertTrue(is_gitignored(" #note", rules(" #note")))
+
+        # "]" directly after "[" or "[!" is a literal class member.
+        self.assertTrue(is_gitignored("b", rules("[!]a]")))
+        self.assertFalse(is_gitignored("a", rules("[!]a]")))
+        self.assertFalse(is_gitignored("]", rules("[!]a]")))
+        self.assertTrue(is_gitignored("]", rules("[]a]")))
+        self.assertTrue(is_gitignored("-", rules("[a\\-c]")))
+        # An unterminated class aborts the match like git's wildmatch.
+        self.assertFalse(is_gitignored("[abc", rules("[abc")))
+
+        # "**" only crosses directories as a whole path segment.
+        self.assertTrue(is_gitignored("b", rules("**/b")))
+        self.assertTrue(is_gitignored("a/x/y", rules("a/**")))
+        self.assertTrue(is_gitignored("a/b", rules("a/**/b")))
+        self.assertTrue(is_gitignored("a/x/y/b", rules("a/**/b")))
+        self.assertTrue(is_gitignored("a/xb", rules("a/**b")))
+        self.assertFalse(is_gitignored("a/x/b", rules("a/**b")))
+        self.assertTrue(is_gitignored("a/xxb", rules("a/***b")))
+        self.assertFalse(is_gitignored("a/x/yb", rules("a/***b")))
+
+    def test_escaped_brackets_in_gitignore_do_not_break_walker(self):
+        write_files(
+            self.root,
+            {
+                ".gitignore": "\\[draft\\].py\n[ab]x.py\n",
+                "[draft].py": "def draft():\n    pass\n",
+                "draft.py": "def real():\n    pass\n",
+                "ax.py": "def ax():\n    pass\n",
+                "cx.py": "def cx():\n    pass\n",
+                "keep.py": "def keep():\n    pass\n",
+            },
+        )
+        found = discover_files(self.root, exclude=["vendor", "*.tmp.py"])
+        self.assertIn("draft.py", found)
+        self.assertIn("cx.py", found)
+        self.assertIn("keep.py", found)
+        self.assertNotIn("[draft].py", found)
+        self.assertNotIn("ax.py", found)
 
     def test_builtin_dirs_are_skipped(self):
         write_files(

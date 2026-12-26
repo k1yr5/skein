@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dedicated `BrokenPipeError` branch: `skein export | head` printed
   `error: BrokenPipeError: [Errno 32] Broken pipe` and exited 2. It now exits
   0 without printing anything.
+- **Escaped and bracketed `.gitignore` globs.** Backslash-quoted characters
+  (`\*`, `\[abc\]`, `foo\#bar`, a trailing escaped space) were matched as raw
+  characters instead of quoted ones, and a class such as `[!]a]` raised
+  `re.error` while walking the repo. Globs now follow git's wildmatch rules
+  for escapes and character classes, an unterminated `[` matches nothing, and
+  `**` only crosses directories as a whole path segment (`a/**b` no longer
+  matches `a/x/b`).
 
 ## [0.1.0] - 2026-12-25
 
