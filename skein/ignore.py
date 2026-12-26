@@ -126,7 +126,7 @@ def _is_within_base(rel_path: str, base: str) -> bool:
     return rel_path == base or rel_path.startswith(base + "/")
 
 
-def rule_matches(rule: IgnoreRule, rel_path: str) -> bool:
+def rule_matches(rule: IgnoreRule, rel_path: str, is_dir: bool = False) -> bool:
     if not _is_within_base(rel_path, rule.base):
         return False
     rel = rel_path[len(rule.base) + 1 :] if rule.base else rel_path
@@ -135,19 +135,19 @@ def rule_matches(rule: IgnoreRule, rel_path: str) -> bool:
     parts = rel.split("/")
     if rule.has_slash or rule.anchored:
         targets = []
-        if not rule.dir_only:
+        if is_dir or not rule.dir_only:
             targets.append(rel)
         for index in range(1, len(parts)):
             targets.append("/".join(parts[:index]))
         return any(rule.regex.match(target) for target in targets)
-    candidates = parts[:-1] if rule.dir_only else parts
+    candidates = parts if is_dir else (parts[:-1] if rule.dir_only else parts)
     return any(rule.regex.match(part) for part in candidates)
 
 
-def is_gitignored(rel_path: str, rules: Sequence[IgnoreRule]) -> bool:
+def is_gitignored(rel_path: str, rules: Sequence[IgnoreRule], is_dir: bool = False) -> bool:
     ignored = False
     for rule in rules:
-        if rule_matches(rule, rel_path):
+        if rule_matches(rule, rel_path, is_dir):
             ignored = not rule.negated
     return ignored
 
@@ -251,8 +251,11 @@ def discover_files(root: Path, exclude: Optional[Sequence[str]] = None) -> List[
                     continue
                 if _is_junction_or_reparse(entry):
                     continue
-                probe = rel_path + "/__skein_probe__"
-                if is_gitignored(probe, rules) or cli_excluded(probe, exclude_patterns):
+                # Prune only when the directory itself is ignored. Probing a
+                # child path would also prune directories that merely contain
+                # ignored files (e.g. "build/*"), dropping negated children
+                # such as "!build/keep.py" that git still tracks.
+                if is_gitignored(rel_path, rules, is_dir=True) or cli_excluded(rel_path + "/__skein_probe__", exclude_patterns):
                     continue
                 real_key = _real_dir_key(entry.path)
                 if real_key is not None:

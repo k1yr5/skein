@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`.gitignore` negation under wildcard directory rules.** The repo walker
+  now skips a directory only when the directory itself is ignored, so a file
+  re-included by a later negation (`build/*` followed by `!build/keep.py`) is
+  indexed instead of being pruned along with its siblings.
+
 ## [0.1.0] - 2026-12-25
 
 First public release: "Stop grepping. Start asking who calls this."
