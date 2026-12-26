@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dedicated `BrokenPipeError` branch: `skein export | head` printed
   `error: BrokenPipeError: [Errno 32] Broken pipe` and exited 2. It now exits
   0 without printing anything.
+- **Generic Go types.** `type Set[T comparable] struct { ... }` and
+  `type Cache[K comparable, V any] interface { ... }` were not indexed because
+  the Go type patterns required `struct`/`interface` directly after the name.
+  Methods on a generic receiver such as `func (s *Set[T]) Add(...)` now attach
+  to the struct instead of floating as an unmatched receiver.
 - **Escaped and bracketed `.gitignore` globs.** Backslash-quoted characters
   (`\*`, `\[abc\]`, `foo\#bar`, a trailing escaped space) were matched as raw
   characters instead of quoted ones, and a class such as `[!]a]` raised
