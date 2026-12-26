@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **C/C++ digit separators no longer hide the rest of the file.** A single quote
+  was always read as the start of a character literal, so C++14 digit separators
+  such as `1'000'000` paired with the next apostrophe anywhere in the file and
+  blanked the code in between: closing braces, later functions and their calls
+  disappeared from the graph. Single quotes now open a character literal only for
+  real literals (`'a'`, `'\n'`, `'\x41'`); everything else, including stray
+  apostrophes outside literals, is an ordinary character.
 - **Markdown doc titles no longer come from fenced code.** The first `# ...` line
   inside a fenced code block, such as a shell snippet starting with
   `# install deps`, was used as the document title instead of the real heading

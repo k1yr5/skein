@@ -162,8 +162,14 @@ def mask_c_like(
                 i = end
                 continue
 
-        # Rust lifetimes vs. char literals.
-        if char == "'" and rust:
+        # Apostrophes: only a real character literal ('a', '\n', '\x41') is
+        # blanked. In C/C++, single quotes do not open strings, so C++14 digit
+        # separators (1'000'000) and stray apostrophes outside literals are
+        # ordinary characters. Treating them as the start of a string used to
+        # blank everything up to the next apostrophe in the file, hiding the
+        # braces, functions and calls in between. For Rust, lifetimes ('a)
+        # still fail the literal check and are skipped as before.
+        if char == "'":
             is_char = False
             end = i + 1
             if i + 2 < n and text[i + 1] != "\\" and text[i + 2] == "'":
@@ -183,8 +189,9 @@ def mask_c_like(
             i = end
             continue
 
-        # Ordinary string / char literal.
-        if char in ('"', "'") or (backtick_strings and char == "`"):
+        # Ordinary string literal (and backtick raw strings where the language
+        # has them, such as Go).
+        if char == '"' or (backtick_strings and char == "`"):
             quote = char
             j = i + 1
             while j < n:
