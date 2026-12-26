@@ -13,6 +13,7 @@ from .common import (
     line_at,
     line_index,
     mask_c_like,
+    match_paren,
 )
 
 C_CALL_SKIP = {
@@ -59,6 +60,56 @@ FUNC_DEF_RE = re.compile(
     rf"(?P<name>{_C_NAME})\s*\((?P<params>[^;{{}}]*)\)\s*(?:const\s*)?(?:noexcept\s*)?\{{"
 )
 INCLUDE_RE = re.compile(r"""(?m)^[ \t]*#[ \t]*include[ \t]*(["<])([^">]+)[">]""")
+CPP_ATTRIBUTE_RE = re.compile(r"\[\[[^\[\]]*\]\]")
+EXTERN_C_RE = re.compile(r'\bextern\s+"C(?:\+\+)?"\s*\{')
+
+
+def _blank_attributes(code: str) -> str:
+    """Blank leading C++/GNU/MSVC attribute syntax, keeping offsets and newlines.
+
+    ``[[nodiscard]] int f() {}``, ``__attribute__((unused)) int f() {}`` and
+    ``__declspec(dllexport) int f() {}`` put a non-identifier token before the
+    return type, which the function-definition pattern cannot see through.
+    Replacing the attribute with spaces leaves the plain declaration behind.
+    """
+
+    chars = list(code)
+
+    def blank(start: int, end: int) -> None:
+        for pos in range(start, min(end, len(chars))):
+            if chars[pos] not in "\r\n":
+                chars[pos] = " "
+
+    text = code
+    for match in CPP_ATTRIBUTE_RE.finditer(text):
+        blank(match.start(), match.end())
+    text = "".join(chars)
+    pos = 0
+    while pos < len(text):
+        marker = None
+        for name in ("__attribute__", "__declspec"):
+            found = text.find(name, pos)
+            if found != -1 and (marker is None or found < marker[1]):
+                marker = (name, found)
+        if marker is None:
+            break
+        name, start = marker
+        j = start + len(name)
+        while j < len(text) and text[j] in " \t\r\n":
+            j += 1
+        if j >= len(text) or text[j] != "(":
+            pos = start + len(name)
+            continue
+        if name == "__attribute__" and not text.startswith("((", j):
+            pos = j
+            continue
+        close = match_paren(text, j)
+        if close == -1:
+            break
+        blank(start, close + 1)
+        text = "".join(chars)
+        pos = close + 1
+    return text
 
 
 def parse_c(path: str, text: str, lang: str = "c") -> Dict[str, Any]:
@@ -99,9 +150,22 @@ def parse_c(path: str, text: str, lang: str = "c") -> Dict[str, Any]:
         return True
 
     # ---- Function definitions ------------------------------------------------------
-    for match in FUNC_DEF_RE.finditer(code):
+    scan = _blank_attributes(code)
+    extern_c_spans: List[Tuple[int, int, int]] = []
+    for match in EXTERN_C_RE.finditer(noc):
+        open_brace = match.end() - 1
+        if depths[open_brace] == 0:
+            extern_c_spans.append(
+                (open_brace, pairs.get(open_brace, len(code) - 1), depths[open_brace] + 1)
+            )
+
+    for match in FUNC_DEF_RE.finditer(scan):
         start = match.start()
-        if depths[start] != 0:
+        in_extern_c = any(
+            inner_depth == depths[start] and open_brace < start < close_brace
+            for open_brace, close_brace, inner_depth in extern_c_spans
+        )
+        if depths[start] != 0 and not in_extern_c:
             continue
         open_brace = match.end() - 1
         close_brace = pairs.get(open_brace, len(code) - 1)

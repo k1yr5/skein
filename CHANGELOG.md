@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **C/C++ functions behind attributes or `extern "C"`.** A definition whose
+  declaration line started with a C++ attribute (`[[nodiscard]] int f() { ... }`),
+  a GNU `__attribute__((...))` or an MSVC `__declspec(...)` was skipped because
+  the function pattern only accepted a plain return type, so the function and
+  every call in its body were missing from the index. Definitions inside
+  `extern "C" { ... }` blocks were skipped as nested for the same reason.
+  Attribute syntax is now blanked out before matching (offsets and line numbers
+  are preserved) and top-level `extern "C"` blocks are scanned; methods inside
+  classes or structs declared in such a block stay unindexed as before.
 - **Related links in the README.** `../binlens-mcp` and `../fleetdeck` were
   resolved by GitHub against `/k1yr5/skein/blob/<name>` and returned 404. Both
   now use the absolute repository URLs.
