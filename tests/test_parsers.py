@@ -713,6 +713,33 @@ class CParserTests(unittest.TestCase):
         self.assertIn("csrc.ops.plain", qns)
         self.assertNotIn("csrc.ops.apply", qns)
 
+    def test_cpp_template_and_trailing_return_definitions(self):
+        cpp = (
+            "template <typename T> T max(T a, T b) {\n"  # 1
+            "    return a > b ? a : b;\n"  # 2
+            "}\n"  # 3
+            "template <typename T>\n"  # 4
+            "T min(T a, T b) {\n"  # 5
+            "    return a < b ? a : b;\n"  # 6
+            "}\n"  # 7
+            "auto add(int a, int b) -> int {\n"  # 8
+            "    return helper(a, b);\n"  # 9
+            "}\n"  # 10
+            "template <typename T> std::vector<T> wrap(T v) -> std::vector<T> {\n"  # 11
+            "    return helper(v);\n"  # 12
+            "}\n"  # 13
+        )
+        graph = resolve_files({"csrc/modern.cpp": cpp})
+        nodes = nodes_by_qn(graph)
+        for name in ("max", "min", "add", "wrap"):
+            self.assertIn(f"csrc.modern.{name}", nodes, name)
+        self.assertEqual(nodes["csrc.modern.max"]["line_start"], 1)
+        self.assertEqual(nodes["csrc.modern.min"]["line_start"], 5)
+        self.assertEqual(nodes["csrc.modern.add"]["line_start"], 8)
+        self.assertEqual(nodes["csrc.modern.wrap"]["line_start"], 11)
+        self.assertTrue(edges_between(graph, "csrc.modern.add", None, "calls", dst_target="helper"))
+        self.assertTrue(edges_between(graph, "csrc.modern.wrap", None, "calls", dst_target="helper"))
+
 
 class DocsAndDeterminismTests(unittest.TestCase):
     def test_docs_nodes_and_references(self):
