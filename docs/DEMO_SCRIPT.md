@@ -173,7 +173,7 @@ The second line of output is the real tool result:
 {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"Callers of config.parse_config [function] — 2\n  api.create_app  [function]  api.py:21  (exact)\n  cli.load_settings  [function]  cli.py:62  (exact)"}], ... "isError":false}}
 ```
 
-For the recording, pipe through `python -m json.tool` and crop to the `text` field, or pre-format the same output. Full raw transcript: [`MCP_SETUP.md`](MCP_SETUP.md#raw-jsonrpc-transcript).
+For the recording, pipe through `python -m json.tool` and crop to the `text` field, or pre-format the same output. Full raw transcript: [`MCP_SETUP.md`](MCP_SETUP.md#raw-json-rpc-transcript).
 
 ---
 
