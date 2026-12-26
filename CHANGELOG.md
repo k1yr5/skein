@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Rust functions returning array types.** A signature like `fn blank() -> [u8; 4] {`
+  or `-> Result<(), [u8; 4]>` was treated as a body-less declaration because the
+  scanner stopped at the `;` inside the brackets, so the function and every call in
+  its body were missing from the graph (impl methods got a header-only node).
+  Semicolons inside `[...]` no longer end the signature.
 - **`.gitignore` character classes now follow git's wildmatch.** `[^a]` was
   read as a literal `^` instead of a negated class, POSIX sets such as
   `[[:digit:]]` and `[[:xdigit:]]` were not expanded, and a reversed range

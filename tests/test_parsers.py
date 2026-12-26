@@ -587,6 +587,39 @@ class RustParserTests(unittest.TestCase):
         # Macro `println!` is not a call edge.
         self.assertFalse(any(edge.get("target") == "println" for edge in self.graph["edges"]))
 
+    def test_rust_array_return_types_keep_functions_and_methods(self):
+        graph = resolve_files(
+            {
+                "rust/arrays.rs": (
+                    "fn blank() -> [u8; 4] {\n"
+                    "    [0; 4]\n"
+                    "}\n"
+                    "fn parse() -> Result<(), [u8; 4]> {\n"
+                    "    Ok(())\n"
+                    "}\n"
+                    "struct Buf;\n"
+                    "impl Buf {\n"
+                    "    fn bytes(&self) -> [u8; 32] {\n"
+                    "        [0; 32]\n"
+                    "    }\n"
+                    "}\n"
+                    "fn use_them() -> [u8; 4] {\n"
+                    "    blank()\n"
+                    "}\n"
+                ),
+            }
+        )
+        nodes = nodes_by_qn(graph)
+        for qn in (
+            "rust::arrays::blank",
+            "rust::arrays::parse",
+            "rust::arrays::Buf::bytes",
+            "rust::arrays::use_them",
+        ):
+            self.assertIn(qn, nodes, qn)
+        self.assertEqual(nodes["rust::arrays::Buf::bytes"]["line_end"], 11)
+        self.assertTrue(edges_between(graph, "rust::arrays::use_them", "rust::arrays::blank", "calls"))
+
 
 class CParserTests(unittest.TestCase):
     def setUp(self):

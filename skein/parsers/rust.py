@@ -187,13 +187,21 @@ def parse_rust(path: str, text: str) -> Dict[str, Any]:
         if close_paren < 0:
             return None
         scan = close_paren + 1
+        brackets = 0
         while scan < len(code):
             char = code[scan]
-            if char == "{":
-                close = close_of(scan)
-                return scan, scan, close, True
-            if char == ";":
-                return scan + 1, -1, scan, False
+            if char == "[":
+                brackets += 1
+            elif char == "]" and brackets > 0:
+                brackets -= 1
+            elif brackets == 0:
+                if char == "{":
+                    close = close_of(scan)
+                    return scan, scan, close, True
+                if char == ";":
+                    # Array types such as -> [u8; 4] carry a semicolon inside
+                    # brackets; only a top-level semicolon ends a declaration.
+                    return scan + 1, -1, scan, False
             scan += 1
         return None
 
