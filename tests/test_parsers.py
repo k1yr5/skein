@@ -631,6 +631,55 @@ class CParserTests(unittest.TestCase):
         # Function prototype in util.h is not a call edge.
         self.assertFalse(any(edge.get("target") == "add" and edge["kind"] == "calls" for edge in self.graph["edges"]))
 
+    def test_cpp_attributes_and_extern_c_blocks(self):
+        cpp = (
+            "#include <cstdio>\n"  # 1
+            "[[nodiscard]] int twice(int x) { return helper(x) * 2; }\n"  # 2
+            "[[maybe_unused]]\n"  # 3
+            "static int helper(int x)\n"  # 4
+            "{\n"  # 5
+            "    return x;\n"  # 6
+            "}\n"  # 7
+            "__attribute__((unused)) static int legacy(int x) { return helper(x); }\n"  # 8
+            "__declspec(dllexport) int exported(int x) { return twice(x); }\n"  # 9
+            'extern "C" {\n'  # 10
+            "int c_entry(int x)\n"  # 11
+            "{\n"  # 12
+            "    return legacy(x) + exported(x);\n"  # 13
+            "}\n"  # 14
+            "}\n"  # 15
+        )
+        graph = resolve_files({"csrc/attrs.cpp": cpp})
+        nodes = nodes_by_qn(graph)
+        for name in ("twice", "helper", "legacy", "exported", "c_entry"):
+            self.assertIn(f"csrc.attrs.{name}", nodes)
+        self.assertEqual(nodes["csrc.attrs.twice"]["line_start"], 2)
+        self.assertEqual(nodes["csrc.attrs.helper"]["line_end"], 7)
+        self.assertEqual(nodes["csrc.attrs.exported"]["line_start"], 9)
+        self.assertEqual(nodes["csrc.attrs.c_entry"]["line_start"], 11)
+        self.assertEqual(nodes["csrc.attrs.c_entry"]["line_end"], 14)
+        # Calls inside attributed and extern "C" bodies are attributed to their functions.
+        self.assertTrue(edges_between(graph, "csrc.attrs.twice", "csrc.attrs.helper", "calls"))
+        self.assertTrue(edges_between(graph, "csrc.attrs.legacy", "csrc.attrs.helper", "calls"))
+        self.assertTrue(edges_between(graph, "csrc.attrs.exported", "csrc.attrs.twice", "calls"))
+        self.assertTrue(edges_between(graph, "csrc.attrs.c_entry", "csrc.attrs.legacy", "calls"))
+        self.assertTrue(edges_between(graph, "csrc.attrs.c_entry", "csrc.attrs.exported", "calls"))
+
+    def test_cpp_nested_braces_inside_extern_c_stay_unindexed(self):
+        cpp = (
+            'extern "C" {\n'
+            "struct Ops {\n"
+            "    int (*run)(int);\n"
+            "    int apply(int x) { return x; }\n"
+            "};\n"
+            "int plain(int x) { return x; }\n"
+            "}\n"
+        )
+        graph = resolve_files({"csrc/ops.cpp": cpp})
+        qns = set(nodes_by_qn(graph))
+        self.assertIn("csrc.ops.plain", qns)
+        self.assertNotIn("csrc.ops.apply", qns)
+
 
 class DocsAndDeterminismTests(unittest.TestCase):
     def test_docs_nodes_and_references(self):
