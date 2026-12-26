@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`.gitignore` character classes now follow git's wildmatch.** `[^a]` was
+  read as a literal `^` instead of a negated class, POSIX sets such as
+  `[[:digit:]]` and `[[:xdigit:]]` were not expanded, and a reversed range
+  like `[z-a]` raised `re.error` while walking the repo. Bracket expressions
+  are now translated the way `wildmatch.c` reads them: a leading `!` or `^`
+  negates, `[:name:]` expands to its ASCII set, a reversed range keeps only
+  its start character, and an unknown class name makes the pattern match
+  nothing.
 - **C/C++ functions behind attributes or `extern "C"`.** A definition whose
   declaration line started with a C++ attribute (`[[nodiscard]] int f() { ... }`),
   a GNU `__attribute__((...))` or an MSVC `__declspec(...)` was skipped because

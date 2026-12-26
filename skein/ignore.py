@@ -6,6 +6,7 @@ import fnmatch
 import os
 import re
 import stat
+import string
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
@@ -32,6 +33,102 @@ class IgnoreRule:
     anchored: bool
     has_slash: bool
     regex: re.Pattern
+
+
+# ASCII sets behind git's "[:name:]" character classes (wildmatch.c).
+_POSIX_CLASSES: dict[str, str] = {
+    "alnum": "0-9A-Za-z",
+    "alpha": "A-Za-z",
+    "blank": " \\t",
+    "cntrl": "\\x00-\\x1f\\x7f",
+    "digit": "0-9",
+    "graph": "\\x21-\\x7e",
+    "lower": "a-z",
+    "print": "\\x20-\\x7e",
+    "punct": "".join(re.escape(ch) for ch in string.punctuation),
+    "space": " \\t\\n\\r\\f\\v",
+    "upper": "A-Z",
+    "xdigit": "0-9A-Fa-f",
+}
+
+
+def _escape_class_char(char: str) -> str:
+    """Escape one character for use inside a regular-expression class."""
+    return "\\" + char if char in "\\]^[-" else char
+
+
+def _translate_class(pattern: str, start: int) -> Optional[Tuple[str, int]]:
+    """Translate the git wildmatch bracket expression starting at ``start``.
+
+    Returns ``(regex_fragment, next_index)``, or ``None`` when wildmatch would
+    abort the whole pattern: an unterminated class, a dangling escape, or an
+    unknown POSIX class name. Mirrors git's wildmatch.c: a leading ``!`` or
+    ``^`` negates, ``[:name:]`` expands to its ASCII set, a reversed range
+    like ``[z-a]`` keeps only its start character, and ``]`` right after the
+    opening bracket is a literal member.
+    """
+    n = len(pattern)
+    j = start + 1
+    negated = j < n and pattern[j] in "!^"
+    if negated:
+        j += 1
+    parts: List[str] = []
+    prev_char: Optional[str] = None
+    prev_index = -1
+    first = True
+    while j < n:
+        char = pattern[j]
+        if char == "]" and not first:
+            fragment = "[" + ("^" if negated else "") + "".join(parts) + "]"
+            return fragment, j + 1
+        first = False
+        if char == "\\":
+            if j + 1 >= n:
+                return None
+            literal = pattern[j + 1]
+            parts.append(_escape_class_char(literal))
+            prev_char, prev_index = literal, len(parts) - 1
+            j += 2
+            continue
+        if char == "-" and prev_char is not None and j + 1 < n and pattern[j + 1] != "]":
+            end = pattern[j + 1]
+            step = 2
+            if end == "\\":
+                if j + 2 >= n:
+                    return None
+                end = pattern[j + 2]
+                step = 3
+            if ord(prev_char) <= ord(end):
+                parts[prev_index] = (
+                    _escape_class_char(prev_char) + "-" + _escape_class_char(end)
+                )
+            # A reversed range matches only its start character, which is
+            # already in ``parts``; the end character is consumed and dropped.
+            prev_char = None
+            j += step
+            continue
+        if char == "[" and j + 1 < n and pattern[j + 1] == ":":
+            close = pattern.find("]", j + 2)
+            if close == -1:
+                return None
+            if close - 1 < j + 2 or pattern[close - 1] != ":":
+                # No closing ":]": wildmatch rewinds and treats "[" as literal.
+                parts.append("\\[")
+                prev_char, prev_index = "[", len(parts) - 1
+                j += 1
+                continue
+            expansion = _POSIX_CLASSES.get(pattern[j + 2 : close - 1])
+            if expansion is None:
+                # Unknown class names abort the whole pattern in wildmatch.
+                return None
+            parts.append(expansion)
+            prev_char = None
+            j = close + 1
+            continue
+        parts.append(_escape_class_char(char))
+        prev_char, prev_index = char, len(parts) - 1
+        j += 1
+    return None
 
 
 def _glob_to_regex(pattern: str) -> re.Pattern:
@@ -73,39 +170,12 @@ def _glob_to_regex(pattern: str) -> re.Pattern:
             i += 1
             continue
         if char == "[":
-            j = i + 1
-            negated_class = j < n and pattern[j] == "!"
-            if negated_class:
-                j += 1
-            body_start = j
-            if j < n and pattern[j] == "]":
-                j += 1
-            while j < n:
-                if pattern[j] == "\\":
-                    j += 2
-                    continue
-                if pattern[j] == "]":
-                    break
-                j += 1
-            if j >= n:
-                # Git's wildmatch aborts on an unterminated class: the pattern
-                # matches nothing instead of crashing or matching a literal "[".
+            translated = _translate_class(pattern, i)
+            if translated is None:
+                # Git's wildmatch aborts: the pattern matches nothing.
                 return re.compile(r"(?!)")
-            class_out: List[str] = []
-            k = body_start
-            while k < j:
-                ch = pattern[k]
-                if ch == "\\" and k + 1 < j:
-                    class_out.append(re.escape(pattern[k + 1]))
-                    k += 2
-                    continue
-                if ch in "\\]^[":
-                    class_out.append("\\" + ch)
-                else:
-                    class_out.append(ch)
-                k += 1
-            out.append("[" + ("^" if negated_class else "") + "".join(class_out) + "]")
-            i = j + 1
+            fragment, i = translated
+            out.append(fragment)
             continue
         out.append(re.escape(char))
         i += 1
