@@ -504,8 +504,8 @@ Ideas and parser bug reports are welcome — open an issue with a tiny repro fil
 
 Sister projects from the same starforge crew, built on the same local-first, deterministic, agent-queryable philosophy:
 
-- **[binlens-mcp](../binlens-mcp)** — another MCP-native inspection tool from the crew.
-- **[fleetdeck](../fleetdeck)** — the crew's fleet/dashboard companion.
+- **[binlens-mcp](https://github.com/k1yr5/binlens-mcp)** — another MCP-native inspection tool from the crew.
+- **[fleetdeck](https://github.com/k1yr5/fleetdeck)** — the crew's fleet/dashboard companion.
 
 They compose with skein: keep the code graph local, keep your interfaces scriptable, and let the agent ask questions instead of guessing.
 

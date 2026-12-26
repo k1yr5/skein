@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Related links in the README.** `../binlens-mcp` and `../fleetdeck` were
+  resolved by GitHub against `/k1yr5/skein/blob/<name>` and returned 404. Both
+  now use the absolute repository URLs.
 - **`.gitignore` negation under wildcard directory rules.** The repo walker
   now skips a directory only when the directory itself is ignored, so a file
   re-included by a later negation (`build/*` followed by `!build/keep.py`) is
