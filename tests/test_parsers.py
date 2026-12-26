@@ -488,6 +488,31 @@ class GoParserTests(unittest.TestCase):
         # Interface signature `Get(` is not a call edge.
         self.assertFalse(any(edge.get("target") == "Get" for edge in self.graph["edges"]))
 
+    def test_go_generic_types_and_methods(self):
+        graph = resolve_files(
+            {
+                "cache/cache.go": (
+                    "package cache\n"
+                    "type Set[T comparable] struct {\n"
+                    "    items map[T]struct{}\n"
+                    "}\n"
+                    "type Cache[K comparable, V any] interface {\n"
+                    "    Get(k K) (V, bool)\n"
+                    "}\n"
+                    "func (s *Set[T]) Add(v T) {\n"
+                    "    s.items[v] = struct{}{}\n"
+                    "}\n"
+                ),
+            }
+        )
+        nodes = nodes_by_qn(graph)
+        self.assertEqual(nodes["cache.cache.Set"]["kind"], "struct")
+        self.assertEqual(nodes["cache.cache.Cache"]["kind"], "trait")
+        self.assertEqual(nodes["cache.cache.Set.Add"]["kind"], "method")
+        self.assertTrue(edges_between(graph, "cache.cache.Set", "cache.cache.Set.Add", "contains"))
+        # Generic interface signatures are not call sites.
+        self.assertFalse(any(edge.get("target") == "Get" for edge in graph["edges"]))
+
 
 class RustParserTests(unittest.TestCase):
     def setUp(self):

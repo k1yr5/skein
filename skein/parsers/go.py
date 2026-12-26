@@ -45,8 +45,12 @@ GO_RESERVED = {
 }
 
 _GO_IDENT = r"[^\W\d]\w*"
-TYPE_STRUCT_RE = re.compile(rf"(?m)^[ \t]*type\s+({_GO_IDENT})\s+struct\s*\{{")
-TYPE_IFACE_RE = re.compile(rf"(?m)^[ \t]*type\s+({_GO_IDENT})\s+interface\s*\{{")
+TYPE_STRUCT_RE = re.compile(
+    rf"(?m)^[ \t]*type\s+({_GO_IDENT})\s*(?:\[[^\]\n]*\])?\s+struct\s*\{{"
+)
+TYPE_IFACE_RE = re.compile(
+    rf"(?m)^[ \t]*type\s+({_GO_IDENT})\s*(?:\[[^\]\n]*\])?\s+interface\s*\{{"
+)
 FUNC_PLAIN_RE = re.compile(rf"(?m)^[ \t]*func\s+({_GO_IDENT})\s*(?:\[[^\]\n]*\])?\s*\(")
 METHOD_DECL_RE = re.compile(
     rf"(?m)^[ \t]*func\s*\(\s*(?:{_GO_IDENT}\s+)?\*?\s*({_GO_IDENT})(?:\s*\[[^\]\n]*\])?\s*\)\s*"
