@@ -108,6 +108,42 @@ class IgnoreAndDiscoveryTests(unittest.TestCase):
         self.assertTrue(is_gitignored("a/xxb", rules("a/***b")))
         self.assertFalse(is_gitignored("a/x/yb", rules("a/***b")))
 
+    def test_gitignore_character_classes_follow_git_wildmatch(self):
+        def rules(pattern):
+            return [parse_gitignore_line(pattern, "")]
+
+        # A leading "!" or "^" negates the class, as in git's wildmatch.
+        self.assertTrue(is_gitignored("b.py", rules("[^a].py")))
+        self.assertTrue(is_gitignored("^.py", rules("[^a].py")))
+        self.assertFalse(is_gitignored("a.py", rules("[^a].py")))
+        self.assertTrue(is_gitignored("d.py", rules("[^a-c].py")))
+        self.assertFalse(is_gitignored("b.py", rules("[^a-c].py")))
+        self.assertFalse(is_gitignored("^.py", rules("[^^].py")))
+        self.assertTrue(is_gitignored("a.py", rules("[^^].py")))
+
+        # POSIX classes expand to their ASCII sets, alone or next to ranges.
+        self.assertTrue(is_gitignored("7.py", rules("[[:digit:]].py")))
+        self.assertFalse(is_gitignored("a.py", rules("[[:digit:]].py")))
+        self.assertTrue(is_gitignored("F.py", rules("[[:xdigit:]].py")))
+        self.assertFalse(is_gitignored("g.py", rules("[[:xdigit:]].py")))
+        self.assertTrue(is_gitignored("_.py", rules("[[:punct:]].py")))
+        self.assertFalse(is_gitignored("a.py", rules("[[:punct:]].py")))
+        self.assertTrue(is_gitignored("!.py", rules("[![:digit:]].py")))
+        self.assertFalse(is_gitignored("5.py", rules("[![:digit:]].py")))
+        self.assertTrue(is_gitignored("b.py", rules("[[:digit:]a-c].py")))
+        self.assertFalse(is_gitignored("d.py", rules("[[:digit:]a-c].py")))
+
+        # An unknown POSIX class aborts the pattern like git's wildmatch.
+        self.assertFalse(is_gitignored("a.py", rules("[[:foo:]].py")))
+        self.assertFalse(is_gitignored("1.py", rules("[[:foo:]].py")))
+
+        # A reversed range keeps its start character and never raises.
+        self.assertTrue(is_gitignored("z.py", rules("[z-a].py")))
+        self.assertFalse(is_gitignored("a.py", rules("[z-a].py")))
+        self.assertFalse(is_gitignored("-.py", rules("[z-a].py")))
+        self.assertTrue(is_gitignored("a.py", rules("[a-c-e].py")))
+        self.assertTrue(is_gitignored("-.py", rules("[a-c-e].py")))
+
     def test_escaped_brackets_in_gitignore_do_not_break_walker(self):
         write_files(
             self.root,

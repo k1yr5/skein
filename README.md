@@ -365,7 +365,7 @@ For the sample repo that is **107 exact, 5 name_match, 16 unresolved** out of 12
 
 ### Repository walking
 
-`skein index` honors root and nested `.gitignore` files (comments, blank lines, negation, `/anchored`, `dir/` patterns, `*`, `?`, `**`, basic `[...]` classes) and repeatable `--exclude` globs. `.git`, `.skein`, `node_modules`, `__pycache__`, `.venv`, and `venv` are always skipped. Use `--exclude vendor --exclude '*.generated.py'` to layer extra ignores on top.
+`skein index` honors root and nested `.gitignore` files (comments, blank lines, negation, `/anchored`, `dir/` patterns, `*`, `?`, `**`, `[...]` classes with `!`/`^` negation and `[:name:]` sets) and repeatable `--exclude` globs. `.git`, `.skein`, `node_modules`, `__pycache__`, `.venv`, and `venv` are always skipped. Use `--exclude vendor --exclude '*.generated.py'` to layer extra ignores on top.
 
 ### Incremental re-indexing
 
